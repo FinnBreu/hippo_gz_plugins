@@ -59,6 +59,27 @@ void PluginPrivate::Publish(const gz::sim::EntityComponentManager &_ecm,
   header->mutable_stamp()->CopyFrom(stamp);
 
   gz::msgs::Set(msg_.mutable_pose(), *pose);
+  auto *orientation = msg_.mutable_pose()->mutable_orientation();
+  std::array<double, 4> q{orientation->w(), orientation->x(),
+                          orientation->y(), orientation->z()};
+  if (has_last_orientation_) {
+    double dot = 0.0;
+    for (std::size_t i = 0; i < q.size(); ++i) {
+      dot += q[i] * last_orientation_[i];
+    }
+    if (dot < 0.0) {
+      // q and -q encode the same attitude; keep published samples on one branch.
+      for (auto &component : q) {
+        component = -component;
+      }
+      orientation->set_w(q[0]);
+      orientation->set_x(q[1]);
+      orientation->set_y(q[2]);
+      orientation->set_z(q[3]);
+    }
+  }
+  last_orientation_ = q;
+  has_last_orientation_ = true;
   gz::msgs::Set(twist->mutable_angular(), v_angular_local);
   gz::msgs::Set(twist->mutable_linear(), v_linear_local);
   odometry_pub_.Publish(msg_);

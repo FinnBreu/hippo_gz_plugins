@@ -1,4 +1,6 @@
 #pragma once
+#include <array>
+
 #include <gz/msgs/odometry.pb.h>
 
 #include <gz/sim/Link.hh>
@@ -61,5 +63,7 @@ class PluginPrivate {
   gz::transport::Node::Publisher
       accelerations_pub_;  //!< publishes linear and angular local acceleration
   gz::msgs::Odometry msg_;
+  std::array<double, 4> last_orientation_{};  // w, x, y, z
+  bool has_last_orientation_{false};
 };
 }  // namespace odometry
