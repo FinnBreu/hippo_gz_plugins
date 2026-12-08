@@ -20,10 +20,8 @@ class HydrodynamicsPlugin : public gz::sim::System,
               gz::sim::EntityComponentManager &_ecm) override;
 
  private:
-  gz::math::Vector3d added_mass_linear_{0.0, 0.0, 0.0};
-  gz::math::Vector3d added_mass_angular_{0.0, 0.0, 0.0};
-  gz::math::Matrix3d damping_linear_;
-  gz::math::Matrix3d damping_angular_;
+  gz::math::Matrix3d damping_linear_{0, 0, 0, 0, 0, 0, 0, 0, 0};
+  gz::math::Matrix3d damping_angular_{0, 0, 0, 0, 0, 0, 0, 0, 0};
 
   gz::sim::Entity link_entity_{gz::sim::kNullEntity};
   gz::sim::Link link_{gz::sim::kNullEntity};

@@ -23,11 +23,17 @@ class PluginPrivate {
     std::string link{"base_link"};
     double additional_buoyancy_force{0.0};
     double relative_compensation{1.0};
-    // center of gravity relative to the origin of the link
+    // Center of buoyancy relative to the link origin, in body coordinates.
     gz::math::Vector3d origin{0.0, 0.0, 0.0};
     // distance over which buoyancy gets scaled down to zero at the water
     // surface.
     double height_scale_limit{0.1};
+    // Optional horizontal floor. A zero stiffness disables contact, preserving
+    // existing behavior for models without floor parameters.
+    double floor_z{0.0};
+    double floor_radius{0.0};
+    double floor_stiffness{0.0};
+    double floor_damping{0.0};
   } sdf_params_;
 
   void InitComponents(gz::sim::EntityComponentManager &_ecm);

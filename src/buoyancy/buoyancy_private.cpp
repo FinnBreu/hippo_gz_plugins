@@ -1,8 +1,12 @@
 #include "buoyancy_private.hpp"
 
+#include <algorithm>
+#include <cmath>
+
 #include <gz/sim/Util.hh>
 #include <gz/sim/components/Inertial.hh>
 #include <gz/sim/components/Pose.hh>
+#include <gz/sim/components/LinearVelocity.hh>
 
 namespace buoyancy {
 
@@ -54,6 +58,22 @@ void PluginPrivate::ParseSdf(const std::shared_ptr<const sdf::Element> &_sdf) {
     } else {
       ignerr << "Missing field 'origin' in buoyancy plugin" << std::endl;
     }
+    if (element->HasElement("floor_stiffness")) {
+      sdf_params_.floor_stiffness = element->Get<double>("floor_stiffness");
+      sdf_params_.floor_damping = element->Get<double>("floor_damping");
+      sdf_params_.floor_z = element->Get<double>("floor_z");
+      sdf_params_.floor_radius = element->Get<double>("floor_radius");
+      if (!std::isfinite(sdf_params_.floor_stiffness) ||
+          !std::isfinite(sdf_params_.floor_damping) ||
+          !std::isfinite(sdf_params_.floor_z) ||
+          !std::isfinite(sdf_params_.floor_radius) ||
+          sdf_params_.floor_stiffness < 0.0 ||
+          sdf_params_.floor_damping < 0.0 ||
+          sdf_params_.floor_radius < 0.0) {
+        ignerr << "Invalid floor parameters in buoyancy plugin" << std::endl;
+        sdf_params_.floor_stiffness = 0.0;
+      }
+    }
     break;
   }
 }
@@ -86,17 +106,29 @@ void PluginPrivate::ApplyBuoyancy(gz::sim::EntityComponentManager &_ecm) {
   gz::math::Pose3d pose_link = gz::sim::worldPose(link_.Entity(), _ecm);
   gz::math::Vector3d buoyancy_offset =
       pose_link.Rot().RotateVector(sdf_params_.origin);
-  gz::math::Vector3d center_of_gravity = pose_link.Pos() + buoyancy_offset;
+  gz::math::Vector3d center_of_buoyancy = pose_link.Pos() + buoyancy_offset;
 
   double scale =
-      std::abs((center_of_gravity.Z() - sdf_params_.height_scale_limit) /
+      std::abs((center_of_buoyancy.Z() - sdf_params_.height_scale_limit) /
                (2 * sdf_params_.height_scale_limit));
-  if (center_of_gravity.Z() > sdf_params_.height_scale_limit) {
+  if (center_of_buoyancy.Z() > sdf_params_.height_scale_limit) {
     scale = 0.0;
   }
   scale = gz::math::clamp(scale, 0.0, 1.0);
   force *= scale;
   gz::math::Vector3d moment = buoyancy_offset.Cross(force);
+  if (sdf_params_.floor_stiffness > 0.0) {
+    // The hull is approximated as a sphere about the link origin. The floor
+    // reaction acts at that origin, so it creates no artificial torque.
+    const double penetration = sdf_params_.floor_z +
+                               sdf_params_.floor_radius - pose_link.Pos().Z();
+    if (penetration > 0.0) {
+      const double vertical_velocity =
+          link_.WorldLinearVelocity(_ecm).value_or(gz::math::Vector3d::Zero).Z();
+      force.Z() += std::max(0.0, sdf_params_.floor_stiffness * penetration -
+                                    sdf_params_.floor_damping * vertical_velocity);
+    }
+  }
   link_.AddWorldWrench(_ecm, force, moment);
 }
 
@@ -104,6 +136,9 @@ void PluginPrivate::InitComponents(gz::sim::EntityComponentManager &_ecm) {
   link_ = gz::sim::Link(model_.LinkByName(_ecm, sdf_params_.link));
   if (!_ecm.Component<gz::sim::components::WorldPose>(link_.Entity())) {
     _ecm.CreateComponent(link_.Entity(), gz::sim::components::WorldPose());
+  }
+  if (!_ecm.Component<gz::sim::components::WorldLinearVelocity>(link_.Entity())) {
+    _ecm.CreateComponent(link_.Entity(), gz::sim::components::WorldLinearVelocity());
   }
 }
 }  // namespace buoyancy

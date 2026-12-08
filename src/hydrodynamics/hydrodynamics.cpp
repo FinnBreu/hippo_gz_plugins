@@ -70,20 +70,6 @@ void HydrodynamicsPlugin::ParseHydrodynamics(
     SDF_MISSING_ELEMENT(name);
   }
 
-  name = "added_mass_linear";
-  if (_element->HasElement(name)) {
-    added_mass_linear_ = _element->Get<gz::math::Vector3d>(name);
-  } else {
-    SDF_MISSING_ELEMENT(name);
-  }
-
-  name = "added_mass_angular";
-  if (_element->HasElement(name)) {
-    added_mass_angular_ = _element->Get<gz::math::Vector3d>(name);
-  } else {
-    SDF_MISSING_ELEMENT(name);
-  }
-
   name = "damping_linear";
   if (_element->HasElement(name)) {
     auto damping = _element->Get<gz::math::Vector3d>(name);
@@ -120,38 +106,13 @@ void HydrodynamicsPlugin::UpdateForcesAndMoments(
   auto velocity_linear_local = pose->Rot().Inverse() * velocity_linear;
   auto velocity_angular_local = pose->Rot().Inverse() * velocity_angular;
 
-  auto vx = velocity_linear_local.X();
-  auto vy = velocity_linear_local.Y();
-  auto vz = velocity_linear_local.Z();
-
-  gz::math::Matrix3d corriolis_force_matrix(
-      0.0, added_mass_linear_.Z() * vz, -added_mass_linear_.Y() * vy,
-      -added_mass_linear_.Z() * vz, 0.0, added_mass_linear_.X() * vx,
-      added_mass_linear_.Y() * vy, -added_mass_linear_.X() * vx, 0.0);
-
-  auto wx = velocity_angular_local.X();
-  auto wy = velocity_angular_local.Y();
-  auto wz = velocity_angular_local.Z();
-  gz::math::Matrix3d corriolis_torque_matrix(
-      0.0, added_mass_angular_.Z() * wz, -added_mass_angular_.Y() * wy,
-      -added_mass_angular_.Z() * wz, 0.0, added_mass_angular_.X() * wx,
-      added_mass_angular_.Y() * wy, -added_mass_angular_.X() * wx, 0.0);
-
+  // DART applies fluid added mass and its Coriolis terms from the link SDF.
+  // This plugin supplies only damping, so those forces are not counted twice.
   auto damping_force = damping_linear_ * velocity_linear_local;
   auto damping_torque = damping_angular_ * velocity_angular_local;
 
-  auto corriolis_force = corriolis_force_matrix * velocity_angular_local;
-  auto corriolis_torque = (corriolis_force_matrix * velocity_linear_local) +
-                          (corriolis_torque_matrix * velocity_angular_local);
-
-  auto total_force = damping_force + corriolis_force;
-  auto total_torque = damping_torque + corriolis_torque;
-
-  // ignmsg << "Appling force: " << total_force
-  //        << "to: " << link_.Name(_ecm).value_or("No name found") <<
-  //        std::endl;
-  link_.AddWorldWrench(_ecm, pose->Rot() * total_force,
-                       pose->Rot() * total_torque);
+  link_.AddWorldWrench(_ecm, pose->Rot() * damping_force,
+                       pose->Rot() * damping_torque);
 }
 
 void HydrodynamicsPlugin::CreateComponents(
